@@ -1,3 +1,8 @@
+# Local setup answers (vault path, display name, git identity, backup repo).
+# Personal config -- the tracked SKILL.md stays a template and setup.sh renders
+# into ~/.claude/skills/ instead, so nothing personal ever lands in a commit.
+.setup.local
+
 .DS_Store
 *.swp
 *.swo
