@@ -1241,7 +1241,15 @@ cp __SKILL_INSTALL_PATH__/.claude-plugin/plugin.json \
 
 # Commit and push
 cd "__VAULT_PATH__"
-git add Worklogs/ People/ Programs/ Archive/ Summaries/ Reports/ Templates/ Sources/ Meetings/ .skills/
+# Stage .gitignore plus every vault directory that actually exists. Directories
+# are skipped when absent - passing a missing path to `git add` aborts the whole
+# command, and Archive/, Summaries/, Reports/, and Preferences/ only appear once
+# they're first used.
+git add .gitignore $(for d in Worklogs People Programs Teams Preferences \
+                              Archive Summaries Reports Templates Sources \
+                              Meetings .skills; do
+                       [ -d "$d" ] && printf '%s ' "$d"
+                     done)
 git -c user.name="__GIT_USER_NAME__" -c user.email="__GIT_USER_EMAIL__" \
     commit -m "worklog sync $(date +%Y-%m-%d)"
 git push
