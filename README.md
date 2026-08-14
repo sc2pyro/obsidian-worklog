@@ -73,6 +73,23 @@ graph LR
 - [Claude Code](https://claude.ai/claude-code) (CLI, desktop, or IDE extension)
 - [Obsidian](https://obsidian.md/) (any recent version)
 - An Obsidian vault (existing or new -- `setup.sh` can create the structure for you)
+- bash 4 or newer to run `setup.sh` (macOS ships bash 3.2 -- see below)
+
+### Upgrading bash on macOS
+
+macOS ships bash 3.2, which is too old for `setup.sh`. Install a current bash:
+
+```bash
+brew install bash
+```
+
+That's enough to run setup with `/opt/homebrew/bin/bash ./setup.sh`. To make it
+your default shell instead, register it in `/etc/shells` and switch:
+
+```bash
+echo /opt/homebrew/bin/bash | sudo tee -a /etc/shells
+chsh -s /opt/homebrew/bin/bash
+```
 - Recommended Obsidian plugins (install from Community Plugins):
   - **Templater** -- auto-fills dates in weekly file templates
   - **Periodic Notes** -- "Open weekly note" command + Calendar integration
@@ -82,17 +99,15 @@ graph LR
 ## Quick Start
 
 ```bash
-# 1. Clone the repo
-git clone https://github.com/menottim/obsidian-worklog.git
+# 1. Clone the repo somewhere permanent
+git clone https://github.com/sc2pyro/obsidian-worklog.git
 cd obsidian-worklog
 
-# 2. Run the interactive setup (configures paths, name, git identity)
+# 2. Run the interactive setup (configures paths, name, git identity, then
+#    renders the configured skill into ~/.claude/skills/ for you)
 ./setup.sh
 
-# 3. Copy to your Claude Code plugins directory
-cp -r . ~/.claude/plugins/marketplaces/personal/plugins/obsidian-worklog
-
-# 4. Restart Claude Code, then try it
+# 3. Start a new Claude Code session (plugins load at startup), then try it
 ```
 
 ```
@@ -101,6 +116,16 @@ cp -r . ~/.claude/plugins/marketplaces/personal/plugins/obsidian-worklog
 
 If no current week file exists, Claude will tell you. Run `/worklog rollover` to create your first week.
 
+Claude Code auto-loads any directory under `~/.claude/skills/` that has a plugin manifest.
+`setup.sh` renders one there, at `~/.claude/skills/obsidian-worklog/`. Verify with:
+
+```bash
+claude plugin list          # obsidian-worklog@skills-dir -> loaded
+```
+
+To uninstall, `rm -rf ~/.claude/skills/obsidian-worklog` and restart Claude Code. Your vault is
+untouched.
+
 ### What setup.sh does
 
 The setup script walks you through configuration:
@@ -108,6 +133,32 @@ The setup script walks you through configuration:
 - Asks for your display name and git identity
 - Optionally configures a git backup repo
 - Copies the weekly template into your vault's `Templates/` directory
+- Saves your answers to `.setup.local` (gitignored) so re-rendering never re-prompts
+- Renders the configured skill into `~/.claude/skills/obsidian-worklog/`, where Claude Code loads it
+
+### Template in, artifact out
+
+The tracked `skills/worklog/SKILL.md` is a **template**: your vault path, display name, and
+git identity appear in it as `__PLACEHOLDER__` tokens. `setup.sh` never writes to it. Instead
+it renders a configured copy into `~/.claude/skills/obsidian-worklog/`, which is a build
+artifact — regenerated wholesale on every render, and not under version control.
+
+This keeps the working tree clean and simplifies future skill development.
+
+**When you edit the skill, re-render to see it take effect:**
+
+```bash
+./setup.sh --render         # re-renders from saved answers, no prompts
+```
+
+Then restart Claude Code. Same command after a `git pull`:
+
+```bash
+git pull && ./setup.sh --render
+```
+
+Your answers live in `.setup.local` at the repo root. It's gitignored, and safe to edit by
+hand — re-run `./setup.sh --render` afterwards to apply.
 
 ### Configure Obsidian plugins
 
