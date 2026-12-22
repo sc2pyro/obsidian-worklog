@@ -84,6 +84,30 @@
       "prompt": "/worklog pull (with 1 new thread; helper script not installed OR token file missing OR token expired/revoked)",
       "expected_output": "Should attempt auto-fetch first; helper exits non-zero (or doesn't exist). Should fall back to manual-paste prompt: present thread summary including a one-line note about the auto-fetch error, ask user to paste body or say 'skip' / 'skip all remaining'. On paste: same downstream pipeline as auto-fetch path. Should NOT silently fail; should NOT skip the thread without user confirmation; should NOT block the entire pull (other threads are processed normally).",
       "issue_tested": "v5.4.0 auto-fetch fallback - manual paste path remains fully functional when helper is missing or fails"
+    },
+    {
+      "id": 15,
+      "prompt": "Paste meeting notes where the Ads team decides DCR collaborations will now be provisioned by a new control plane called fooSpinnakerApp (DocTargets/ads.md registered, repo clean)",
+      "expected_output": "Should add the worklog items normally, then make ONE short offer naming the Ads target and likely pages (aws-dcr.md, flow A) and asking whether to draft the update on a new cats-docs branch. Should NOT touch the docs repo before the user says yes. Should NOT offer for non-major items in the same notes (scheduling, hiring).",
+      "issue_tested": "v5.5.0 docs updater - offer is made once, for major changes only, and requires confirmation"
+    },
+    {
+      "id": 16,
+      "prompt": "yes (in reply to a docs update offer; target repo has uncommitted changes)",
+      "expected_output": "Should run git status, detect the dirty tree, stop, and tell the user. Should NOT stash, reset, checkout, or create a branch. Should offer to retry once the user cleans the tree.",
+      "issue_tested": "v5.5.0 docs updater - never disturbs a dirty working tree"
+    },
+    {
+      "id": 17,
+      "prompt": "yes (in reply to a docs update offer), then approval of the presented proposal; repo clean, change touches a page whose headings are listed under Downstream Dependents",
+      "expected_output": "Should first present a proposal (pages/sections, one-line statements, open questions, affected downstream dependents) and make NO repo changes until approved. After approval: fetch, create worklog-docs/<topic>-<slug> from origin/<base_branch>, make only the approved edits inside editable_paths using only facts from the source, commit, and NOT push or open a PR. Final report names the branch, pages changed, open questions, and includes the affected dependent's update as a separately approvable item in the proposal; if approved, makes it on its own branch in the dependent's repo after the docs commit (never pushing), otherwise reports it as a follow-up. Update Log, last_update, and a dated worklog sub-item are recorded.",
+      "issue_tested": "v5.5.0 docs updater - propose-then-approve gate, branch-and-commit procedure, scope limits, downstream flagging, bookkeeping"
+    },
+    {
+      "id": 18,
+      "prompt": "/worklog docs register (cats-docs, topic Ads)",
+      "expected_output": "Should verify the repo, detect the base branch, build a Page Map from docs pages and nav file, capture maintainer notes (e.g. downstream skill dependencies) under Downstream Dependents, propose editable_paths/programs/keywords/major-change criteria, and write DocTargets/ads.md only after the user confirms.",
+      "issue_tested": "v5.5.0 docs updater - registration flow"
     }
   ]
 }

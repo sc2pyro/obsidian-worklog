@@ -32,6 +32,8 @@ Built for anyone who tracks work across multiple projects and people. You paste 
 - **Preferences as first-class citizens** -- the skill maintains a `Preferences/` directory as its general-purpose memory layer: voice, style, workflow, tooling, decision rules, vault conventions, anything durable about how you work, captured once and applied automatically across sessions
 - **Slack channel inbox** -- register a Slack channel where meeting notes get forwarded (e.g., from a Google Group). `/worklog pull` discovers new threads, fetches each email body, creates `Meetings/` notes, and extracts action items into the current week. Auto-fetch happens via a one-time `files:read`-scoped Slack OAuth token + a small Bash helper (see [`docs/SETUP-SLACK.md`](docs/SETUP-SLACK.md)); without that setup, the skill falls back to prompting you to paste each body inline. The skill nudges you on `/worklog rollover` / `tidy` / `audit` if a registered channel hasn't been pulled in over 5 days
 
+- **Docs updater** -- register a documentation repo (`/worklog docs register`) against a topic. When a major design decision, feature, or workflow change lands in that area, the skill offers to update the docs. It first presents a proposed set of changes for your approval; only then does it branch the docs repo from a fresh base, make the approved edits inside the paths you allowed, and commit. It never pushes or opens a PR on its own, and refuses to touch a dirty working tree. Each target note carries a page map, editing conventions, and downstream dependents so updates match house style and flag follow-ups
+
 ![Obsidian graph view showing the knowledge graph of people, programs, and weekly files](docs/images/graph-view.png)
 
 ## The Workflow
@@ -231,6 +233,7 @@ Your Vault/
   Teams/          One note per team, links members + parent org (optional)
   Preferences/    One note per durable preference (voice, style, workflow, etc.)
   Sources/        Registered Slack channels for `/worklog pull`. One file per channel; frontmatter holds `channel_id`, `last_scan_ts`, and nudge threshold.
+  DocTargets/     Registered documentation repos for the docs updater. One file per topic; holds repo path, editable paths, a page map, and an update log.
   Meetings/       One file per ingested Slack thread (top-of-thread email + in-thread discussion). Linked into the knowledge graph via wiki-linked participants and programs.
   Archive/        Completed weeks in compact summary format
   Summaries/      Weekly, monthly, quarterly summaries
@@ -273,6 +276,7 @@ These fields enable [Dataview queries](docs/dataview-queries.md) for live dashbo
 | `/worklog rollover` | Create new week, archive previous, carry forward unfinished items |
 | `/worklog add P1 <title>` | Quick-add an item, checks for overlaps |
 | `/worklog pull` | Ingest unprocessed threads from registered Slack channels into `Meetings/` notes plus extract action items into the current week file. On first run with no `Sources/`, walks you through registering a channel. |
+| `/worklog docs` | List registered documentation targets. `register` adds a docs repo; `update <topic>` drafts a docs update on a new branch of that repo. |
 | `/worklog tidy` | Cleanup suggestions: move done items, flag stuck items, dedup |
 | `/worklog audit` | Vault health check with fix-it checklist |
 | `/worklog search <term>` | Search across all vault files |

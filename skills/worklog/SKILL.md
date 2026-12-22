@@ -11,6 +11,8 @@ description: >
   Also trigger when the user asks to "pull from Slack", "ingest the channel",
   "pull meeting notes", "register a channel", or any phrase about reading new
   messages from a registered Slack source into the vault.
+  Also trigger when the user asks to "register a docs repo", "register a doc target",
+  "update the docs", "update the <topic> docs", or responds to a docs-update offer.
 ---
 
 # Worklog Manager
@@ -48,6 +50,10 @@ __VAULT_PATH__/
     example-meeting-notes.md  # One note per registered Slack channel - config
                               # + last_scan_ts state for /worklog pull
     ...
+  DocTargets/
+    ads.md                # One note per registered documentation topic - config
+                          # + page map + update log for the docs updater
+    ...
   Meetings/
     YYYY-MM-DD-<topic-slug>.md  # One note per ingested Slack thread
     ...                          # (top-of-thread = email body, replies in
@@ -84,6 +90,7 @@ Other key paths:
 - Teams: `__VAULT_PATH__/Teams/<Name>.md`
 - Preferences: `__VAULT_PATH__/Preferences/<Title>.md`
 - Sources: `__VAULT_PATH__/Sources/<channel-name>.md`
+- Doc targets: `__VAULT_PATH__/DocTargets/<topic-slug>.md`
 - Meetings: `__VAULT_PATH__/Meetings/YYYY-MM-DD-<topic-slug>.md`
 
 ## Weekly File Structure
@@ -520,6 +527,198 @@ Frontmatter Auto-generation rules below (those apply to weekly, archive, and
 summary files). The participant/program wiki-link extraction for Meetings
 frontmatter happens once at write time and is not regenerated on every edit.
 
+## Doc Targets
+
+The `DocTargets/` directory is the registry of documentation repos the skill helps
+keep current. One file per topic, named by topic slug (e.g., `DocTargets/ads.md`).
+When a major development lands in a registered topic's area, the skill __offers__ to
+update the docs on a new branch of the target repo (see __Docs update offers__ and
+`/worklog docs`).
+
+This is config + state + institutional knowledge. The frontmatter is machine-read;
+the body holds what the skill needs to edit the docs well.
+
+__Doc target note structure:__
+
+```markdown
+---
+type: doc-target
+topic: Ads
+repo_path: ~/code/cats-docs
+base_branch: main
+branch_prefix: worklog-docs
+editable_paths:
+  - docs/business-domains/ads/
+  - static/ads/
+nav_file: .manuals/configuration.yml
+published_urls:
+  - https://manuals-v2.prod.netflix.net/cats/main/business-domains/ads
+programs:
+  - "[[Ads]]"
+keywords:
+  - ads
+  - clean room
+  - DCR
+dependents:
+  - name: Pokedex ads-security skill
+    repo_path: ~/code/pokedex
+    base_branch: main
+    editable_paths:
+      - skills/ads-security/ads-security.md
+last_update: null
+---
+
+# Ads docs
+
+## Page Map
+| Page | Covers |
+|------|--------|
+| `docs/business-domains/ads/aws-dcr.md` | ... |
+
+## Major Change Criteria
+What counts as worth a docs update for this topic.
+
+## Editing Conventions
+House style, required sections, things that must stay in sync.
+
+## Downstream Dependents
+For each entry in `dependents`: what it relies on (page paths, headings, IDs,
+guidance) and any rules for keeping it aligned. The skill uses this to decide
+whether a docs change requires a dependent update.
+
+## Update Log
+- 2026-08-14 `worklog-docs/ads-example` - what changed (commit abc1234)
+```
+
+__Frontmatter fields:__
+
+- `type`: always `doc-target`.
+- `topic`: human-readable topic name.
+- `repo_path`: local path to the docs git repo. Expand `~`.
+- `base_branch`: branch new update branches start from. Default `main`.
+- `branch_prefix`: prefix for update branches. Default `worklog-docs`.
+- `editable_paths`: repo-relative paths the skill may edit. Anything outside this
+  list needs explicit user approval for that edit. Include diagram sources and
+  other non-markdown assets when they belong to the topic.
+- `nav_file`: optional nav/config file to update when pages are added, renamed,
+  or removed. Treated as editable for that purpose only.
+- `published_urls`: where the rendered docs live. Context for the user; never fetched
+  to decide what is true.
+- `programs`: wiki-linked Programs whose activity belongs to this topic.
+- `keywords`: extra terms (systems, products, partners) that signal the topic.
+- `dependents`: optional list of things outside the docs repo that mirror the docs
+  (for example a skill that answers questions from these pages). Each has `name`,
+  `repo_path`, `base_branch` (default `main`), and `editable_paths`. A dependent
+  without a local `repo_path` is flag-only. What each one depends on is described
+  under `## Downstream Dependents`.
+- `last_update`: ISO date of the last update branch created. `null` until the first.
+
+__A worklog item "touches" a target__ when it wiki-links one of the target's
+`programs`, or its text matches a `keywords` entry (case-insensitive, whole word).
+
+__Registering a target:__ see `/worklog docs register`. The user can also write a
+`DocTargets/<topic>.md` by hand; validate frontmatter on next use and ask for any
+missing fields.
+
+### Docs update offers
+
+__When to look:__ after the skill has written changes from any of: processing raw
+input, `/worklog pull` extraction, `/worklog add`, `/worklog review` phase 3, or an
+item being marked Done. Glob `DocTargets/*.md` (skip entirely if empty or absent) and
+check whether any new or updated item touches a target.
+
+__What counts as major__ (default; each target's `## Major Change Criteria` refines it):
+
+- A design decision that changes how something works
+- A new feature or capability shipped, or committed with a clear shape
+- A new, changed, or retired workflow
+- A change to an access model, trust boundary, account, role, or data path
+- Anything that makes a statement in the existing docs false
+
+__Not major:__ scheduling, status updates, work in progress with no decision yet,
+investigations without a conclusion, people and hiring items, and minor wording changes.
+
+__The offer:__ once per change, at the end of the step, in one or two lines. Name
+the target and the pages likely affected, and ask. Example:
+
+> This changes how DCR collaborations are provisioned - affects Ads docs
+> (`aws-dcr.md`, flow A). Want me to draft the update on a new `cats-docs` branch?
+
+Responses:
+
+- __Yes__ - start the update procedure below (proposal first; no edits until approved).
+- __Later__ - add a sub-item under the worklog item: `Docs follow-up: <topic> (<date>)`.
+- __Skip / not now__ - drop it. Do not re-offer for the same change, and suppress all
+  docs offers for the rest of the session.
+
+If the source material is too thin to write accurate docs (a decision is mentioned but
+its details are not), say so and ask for the missing details instead of offering a
+draft. Never offer during `/worklog rollover`, `tidy`, `audit`, `summary`, or `viz`.
+
+### Docs update procedure
+
+Runs on a "yes" to an offer or on `/worklog docs update`. A "yes" starts the
+__proposal__, not the edits: nothing in the docs repo changes until the user approves
+the proposal. After approval, run the rest without further prompts except where noted.
+
+1. __Load context.__ Read the target note, then the pages in its Page Map that the
+   change affects. Read the source worklog item, Meetings note, or user-provided text.
+2. __Propose, then wait.__ Do not touch the repo yet (no fetch, branch, or edit).
+   Present a short plan:
+   - Each page and section to change, with the new or changed statements in one line
+     each (and any nav, diagram, or Risks & Controls / Operator Guidance changes)
+   - Open questions: details the source material does not give
+   - __Dependent updates:__ for each `dependents` entry whose stated dependencies the
+     change affects (renamed or moved pages, changed headings, IDs, or guidance),
+     list the file and what would change. Read the dependent's file to confirm it
+     is actually out of step; do not propose a no-op. Each dependent is approved
+     separately.
+   Then ask for approval. The user may approve, edit the plan, or cancel. Apply their
+   edits to the plan and re-present only if the changes are substantial. On cancel,
+   stop; offer to add a `Docs follow-up` sub-item. Resolve open questions before
+   proceeding; do not edit around them.
+3. __Check the repo.__ `git -C <repo_path> status --porcelain`. If it is not clean,
+   stop and tell the user - do not stash, reset, or switch branches over their work.
+   Verify the remote exists, then `git fetch origin <base_branch>`.
+4. __Branch.__ `git -C <repo_path> switch -c <branch_prefix>/<topic-slug>-<change-slug> origin/<base_branch>`.
+   `<change-slug>` is kebab-case, 3-5 words. If the branch exists, append `-2`, `-3`.
+5. __Edit.__ Make the approved edits, and no others, so the docs are correct and complete:
+   - Only edit inside `editable_paths` (plus `nav_file` if pages are added, renamed,
+     or removed). Ask before touching anything else.
+   - Follow the target's `## Editing Conventions` and the existing voice and structure
+     of each page. Keep required sections (for example Risks & Controls, Operator
+     Guidance) accurate, not just the narrative.
+   - Preserve maintainer comments, diagram IDs, anchors, and links unless the change
+     requires altering them. Update internal links when renaming or moving pages.
+   - __State only what the source material supports.__ Do not invent roles, bucket
+     names, flows, controls, or rationale. Where a detail is needed and not
+     available, leave a clearly marked open question in the summary (not in the
+     docs) and ask the user.
+6. __Verify.__ Check links and nav entries you touched resolve to real files. If the
+   repo has a documented preview or lint step that runs offline, run it; do not
+   install tools to do so.
+7. __Commit.__ Stage only the files you edited and commit on the new branch with a
+   message in the repo's existing style (check `git log --oneline`). Never push,
+   open a PR, or merge unless the user asks. Never amend or force anything.
+8. __Update dependents.__ For each dependent the user approved, after the docs commit
+   so it reflects the final docs: apply steps 3-7 to the dependent's repo (clean
+   tree check, new branch from its `base_branch`, edits only inside its
+   `editable_paths` and only what the approved plan lists, commit in the repo's
+   style). Follow the dependent's own maintainer notes and conventions. Same limits:
+   never push or open a PR. A dependent that was declined, has no local `repo_path`,
+   or is blocked (for example a dirty tree) is reported as a follow-up instead.
+9. __Report.__ Summarize in a few lines: docs branch name, pages changed and why,
+   dependent branches and what changed in each, open questions, and any dependents
+   left as follow-ups. Offer to push and open PRs.
+10. __Record.__ Append a line to the target's `## Update Log`, set `last_update`,
+   and add a dated sub-item under the originating worklog item:
+   `Docs updated: <branch> (<Mon D>)` (list dependent branches too). Update the target's Page Map if pages were
+   added or removed. Remind the user to `/worklog sync` per the usual rule.
+
+If the user reviews the commit and wants changes, edit on the same branch and add a new
+commit. If the edits turn out to need more than the approved plan (a page not listed,
+a statement not covered), pause and propose the addition first.
+
 ## Frontmatter Auto-generation
 
 Every time you write or update a weekly file (during review, rollover, add, tidy,
@@ -836,6 +1035,29 @@ __Errors and edge cases:__
   `## Discussion` section; `slack_last_reply_ts` equals `slack_thread_ts`.
 - __Tombstone (deleted in Slack after ingestion):__ leave the existing Meetings
   note alone. Do not "un-ingest."
+
+### `/worklog docs`
+
+Manage registered documentation targets and run docs updates. See __Doc Targets__.
+
+- `/worklog docs` - list `DocTargets/*.md`: topic, repo path, `last_update`, and any
+  open `Docs follow-up` sub-items in the current week and Backlog. If none are
+  registered, offer to register one.
+- `/worklog docs register` (also: "register `<repo>` as a docs target for `<topic>`") -
+  ask only for what is missing: topic, repo path, and the docs directory. Then:
+  1. Verify the path is a git repo and detect the base branch
+     (`git symbolic-ref refs/remotes/origin/HEAD`).
+  2. Read the docs directory and nav/config file; build the `## Page Map` from page
+     titles and opening paragraphs. Look for maintainer notes (comments, CONTRIBUTING,
+     CLAUDE.md) and record any dependents or sync rules under `## Editing Conventions`
+     and `## Downstream Dependents`. Offer to add any dependents found, with their
+     local repo path if cloned.
+  3. Propose `editable_paths`, `programs`, `keywords`, and `## Major Change Criteria`.
+     Resolve programs against `Programs/*.md`, creating stubs per Cross-Linking rules.
+  4. Show the draft and write `DocTargets/<topic-slug>.md` after the user confirms.
+- `/worklog docs update <topic> [what changed]` - run the __Docs update procedure__
+  now, without waiting for an offer. If no change is described, ask what changed.
+- Removing a target: delete its note. The repo and any branches are untouched.
 
 ### `/worklog rollover`
 
@@ -1247,7 +1469,7 @@ cd "__VAULT_PATH__"
 # they're first used.
 git add .gitignore $(for d in Worklogs People Programs Teams Preferences \
                               Archive Summaries Reports Templates Sources \
-                              Meetings .skills; do
+                              DocTargets Meetings .skills; do
                        [ -d "$d" ] && printf '%s ' "$d"
                      done)
 git -c user.name="__GIT_USER_NAME__" -c user.email="__GIT_USER_EMAIL__" \
@@ -1336,6 +1558,12 @@ forward counts (with brief titles in parentheses). Only completed items as bulle
   or quiet endorsements of non-obvious choices - offer to capture it as a
   `Preferences/` note. The user-approved capture is what makes this pattern
   compound over time; do not save without their confirmation.
+- __Docs update offers.__ When a worklog write touches a registered `DocTargets/`
+  topic and the change is major, offer once to update the docs on a new branch of
+  the target repo. The user's "yes" starts a proposal. Approving the proposal authorizes
+  branch + edit + commit in that repo (and in each approved dependent's repo), and nothing more: never push, open a PR, or
+  touch a dirty working tree. Docs state
+  only what the source material supports.
 - __Stale-channel nudge.__ At the top of `/worklog rollover`, `/worklog tidy`,
   and `/worklog audit`, glob `__VAULT_PATH__/Sources/*.md` and check
   `last_scan_ts` against `nudge_threshold_days` on each. Surface a one-line FYI

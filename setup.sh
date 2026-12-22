@@ -567,6 +567,7 @@ VAULT_DIRS=(
   Teams
   Preferences
   Sources
+  DocTargets
   Meetings
   Archive
   Summaries
